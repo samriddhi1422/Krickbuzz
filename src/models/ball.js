@@ -103,6 +103,7 @@ ballSchema.index(
     { matchId: 1, innings: 1, over: 1 }
 );
 
-const Ball = mongoose.model("Ball", ballSchema);
+const Ball =   mongoose.models.Ball ||
+  mongoose.model("Ball", ballSchema);
 
 export default Ball;

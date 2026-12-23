@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 import Match from "../models/match.js";
 import Ball from "../models/ball.js";
 import { applyDelivery } from "../utils/cricketEngine.js";
+import { broadcastBall } from "../socket/matchSocket.js";
 
 const processDelivery = async (matchId, delivery) => {
   const session = await mongoose.startSession();
@@ -50,6 +51,7 @@ const processDelivery = async (matchId, delivery) => {
 
       processedResult = result;
     });
+     broadcastBall(matchId, processedResult.ballData);
 
     return processedResult;
 
