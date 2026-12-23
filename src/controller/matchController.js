@@ -2,6 +2,7 @@
 import Match from "../models/Match.js";
 import Ball from "../models/Ball.js";
 import { randomUUID } from "crypto";
+import { startSimulator } from "../services/simuator.js";
 // GET all matches
 export const getMatches = async (req, res) => {
   try {
@@ -113,6 +114,44 @@ export const createMatch = async (req, res) => {
   } catch (error) {
     return res.status(500).json({
       message: "Failed to create match",
+      error: error.message
+    });
+  }
+};
+
+export const startMatch = async (req, res) => {
+  try {
+    const match = await Match.findById(req.params.id);
+
+    if (!match) {
+      return res.status(404).json({ message: "Match not found" });
+    }
+
+    if (match.status === "completed") {
+      return res.status(400).json({
+        message: "Cannot start a completed match"
+      });
+    }
+
+    if (match.status === "live") {
+      return res.status(409).json({
+        message: "Match is already live"
+      });
+    }
+
+    match.status = "live";
+    await match.save();
+
+    await startSimulator(match._id);
+
+    return res.status(200).json({
+      message: "Match started successfully",
+      match
+    });
+
+  } catch (error) {
+    return res.status(500).json({
+      message: "Failed to start match",
       error: error.message
     });
   }
