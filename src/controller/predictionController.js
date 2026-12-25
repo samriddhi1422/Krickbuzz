@@ -1,6 +1,6 @@
 
-import Match from "../models/Match.js";
-import Ball from "../models/Ball.js";
+import Match from "../models/match.js";
+import Ball from "../models/ball.js";
 import Prediction from "../models/Prediction.js";
 import mongoose from "mongoose";
 import User from "../models/user.js";
