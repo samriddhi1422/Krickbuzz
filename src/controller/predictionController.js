@@ -1,7 +1,7 @@
 
 import Match from "../models/match.js";
 import Ball from "../models/ball.js";
-import Prediction from "../models/Prediction.js";
+import Prediction from "../models/prediction.js";
 import mongoose from "mongoose";
 import User from "../models/user.js";
 export const submitPrediction = async (req, res) => {
