@@ -1,7 +1,7 @@
 
 import { WebSocketServer, WebSocket } from "ws";
 import Ball from "../models/ball.js";
-import Match from "../models/Match.js";
+import Match from "../models/match.js";
 import ChatMessage from "../models/chatmessage.js";
 const matchClients = new Map();
 
