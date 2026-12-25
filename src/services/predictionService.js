@@ -1,6 +1,6 @@
 
-import Ball from "../models/Ball.js";
-import Prediction from "../models/Prediction.js";
+import Ball from "../models/ball.js";
+import Prediction from "../models/prediction.js";
 import { calculatePredictionPoints } from "../utils/predictionEngine.js";
 
 export const scoreOverPredictions = async (matchId, innings, over) => {
