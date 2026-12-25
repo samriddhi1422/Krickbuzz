@@ -181,7 +181,13 @@ let scorecardRefreshQueued = false;
           if (previous.some((ball) => ball.seq === data.seq)) {
             return previous;
           }
-
+         if (data.type === "chat") {
+  window.dispatchEvent(
+    new CustomEvent("match-chat-message", {
+      detail: data.message || data
+    })
+  );
+}
           return [data, ...previous].slice(0, 20);
         });
 
@@ -198,11 +204,18 @@ let scorecardRefreshQueued = false;
           )
         );
       }
+      if (data.type === "chat") {
+  window.dispatchEvent(
+    new CustomEvent("match-chat-message", {
+      detail: data.message || data,
+    })
+  );
+}
     });
 
-    socket.onopen = () => setConnected(true);
-    socket.onclose = () => setConnected(false);
-    socket.onerror = () => setConnected(false);
+    socket.addEventListener("open", () => setConnected(true));
+socket.addEventListener("close", () => setConnected(false));
+socket.addEventListener("error", () => setConnected(false));
 
     return () => {
       isMounted = false;

@@ -8,7 +8,6 @@ import {
 } from "lucide-react";
 
 import api from "../services/api";
-import { connectMatchSocket } from "../services/socket";
 
 export default function FanChat({ matchId }) {
   const [messages, setMessages] = useState([]);
@@ -39,70 +38,44 @@ export default function FanChat({ matchId }) {
 
   // Fetch chat history and connect WebSocket
   useEffect(() => {
-    let active = true;
+  let active = true;
 
-    const fetchMessages = async () => {
-      try {
-        const response = await api.get(
-          `/chat/${matchId}/chatHistory`
-        );
+  const fetchMessages = async () => {
+    try {
+      const response = await api.get(`/chat/${matchId}/chatHistory`);
 
-        const data = response.data.messages || response.data;
+      const data = response.data.messages || response.data;
 
-        if (active) {
-          setMessages((previous) => {
-            const combined = [
-              ...(Array.isArray(data) ? data : []),
-              ...previous,
-            ];
-
-            const unique = combined.filter(
-              (message, index, array) => {
-                if (!message._id) return true;
-
-                return (
-                  array.findIndex(
-                    (item) =>
-                      String(item._id) === String(message._id)
-                  ) === index
-                );
-              }
-            );
-
-            return unique.slice(-100);
-          });
-        }
-      } 
-        catch (err) {
-  console.error("CHAT HISTORY ERROR:", err);
-  console.error("STATUS:", err.response?.status);
-  console.error("RESPONSE:", err.response?.data);
-  console.error("REQUEST URL:", err.config?.baseURL, err.config?.url);
-
-  if (active) {
-    setError("Unable to load chat messages.");
-  }
-
-      } finally {
-        if (active) setLoading(false);
+      if (active) {
+        setMessages(Array.isArray(data) ? data.slice(-100) : []);
       }
-    };
+    } catch (err) {
+      console.error("CHAT HISTORY ERROR:", err);
+      console.error("STATUS:", err.response?.status);
+      console.error("RESPONSE:", err.response?.data);
 
-    fetchMessages();
-
-    const socket = connectMatchSocket(matchId, 0, (data) => {
-      if (!active) return;
-
-      if (data.type === "chat") {
-        addMessage(data.message || data);
+      if (active) {
+        setError("Unable to load chat messages.");
       }
-    });
+    } finally {
+      if (active) setLoading(false);
+    }
+  };
 
-    return () => {
-      active = false;
-      socket?.close();
-    };
-  }, [matchId]);
+  const handleChatMessage = (event) => {
+    if (!active) return;
+    addMessage(event.detail);
+  };
+
+  window.addEventListener("match-chat-message", handleChatMessage);
+
+  fetchMessages();
+
+  return () => {
+    active = false;
+    window.removeEventListener("match-chat-message", handleChatMessage);
+  };
+}, [matchId]);
 
   // Automatically scroll to latest message
   useEffect(() => {

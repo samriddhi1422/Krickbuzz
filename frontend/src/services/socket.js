@@ -1,30 +1,45 @@
 
-export const connectMatchSocket = (matchId, since = 0, onMessage) => {
-  const socket = new WebSocket(
-    `ws://localhost:5000/ws?matchId=${matchId}&since=${since}`
-  );
+const SOCKET_URL = import.meta.env.VITE_WS_URL;
+export const connectMatchSocket = (matchId, since = 0, onMessage, onError) => {
+  const token = localStorage.getItem("token");
+
+  const params = new URLSearchParams({
+    matchId,
+    since: String(since),
+  });
+
+  if (token) {
+    params.set("token", token);
+  }
+
+  const socket = new WebSocket(`${SOCKET_URL}?${params.toString()}`);
 
   socket.onopen = () => {
-    console.log("Connected to live match:", matchId);
+    console.log("Connected to match:", matchId);
   };
 
   socket.onmessage = (event) => {
-    const data = JSON.parse(event.data);
-
-    console.log("WebSocket event:", data);
-
-    if (onMessage) {
-      onMessage(data);
+    try {
+      const data = JSON.parse(event.data);
+      onMessage?.(data);
+    } catch (error) {
+      console.error("Invalid WebSocket message:", error);
     }
   };
 
   socket.onerror = (error) => {
     console.error("WebSocket error:", error);
+    onError?.(error);
   };
 
-  socket.onclose = () => {
-    console.log("Disconnected from match:", matchId);
-  };
+  socket.onclose = (event) => {
+  console.log("WebSocket closed:", {
+    matchId,
+    code: event.code,
+    reason: event.reason,
+    wasClean: event.wasClean
+  });
+};
 
   return socket;
 };
