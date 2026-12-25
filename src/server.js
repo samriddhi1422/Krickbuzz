@@ -25,9 +25,15 @@ app.get("/api/health", (req, res) => {
     });
 });
 app.use('/api/auth' ,authRoutes);
-app.use('/api/matches' , matchRoutes);
-app.use('/api/prediction' , predictionRoutes);
-app.use("/api/chat", chatRoutes);
+app.use('/api/matches', matchRoutes);
+
+
+app.use('/api/matches', predictionRoutes);
+app.use('/api/matches', chatRoutes);
+
+
+app.use('/api/prediction', predictionRoutes);
+app.use('/api/chat', chatRoutes);
 app.get("/api/test-protected", protect, (req, res) => {
     res.json({
         message: "Protected route working!",

@@ -1,5 +1,5 @@
 
-import Match from "../models/Match.js";
+import Match from "../models/match.js";
 
 const initializeDemoMatch = async () => {
   try {
@@ -20,15 +20,29 @@ const initializeDemoMatch = async () => {
         oversLimit: 20
       });
 
-      console.log("Demo match created successfully!");
-    } else {
-      console.log("Demo match already exists!");
-    }
+      console.log("Demo match created!");
+    } else if (match.status === "completed") {
+  match.status = "live";
+  match.innings = 1;
+  match.totalRuns = 0;
+  match.wickets = 0;
+  match.legalBalls = 0;
+  match.runRate = 0;
+  match.target = null;
+  match.result = null;
+  match.winner = null;
 
+  match.firstInningsRuns = null;
+  match.firstInningsWickets = null;
+  match.firstInningsLegalBalls = null;
+
+  match.cycleId = (match.cycleId || 1) + 1;
+
+  await match.save();
+}
     return match;
-
   } catch (error) {
-    console.error("Demo match initialization failed:", error.message);
+    console.error("Demo initialization failed:", error.message);
     throw error;
   }
 };

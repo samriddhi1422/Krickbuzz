@@ -119,70 +119,67 @@ export const calculateDelivery = (delivery) => {
 };
 
 // 5. Apply delivery to match state
+
 export const applyDelivery = (match, delivery) => {
+  if (match.status !== "live") {
+    throw new Error("Match is not live");
+  }
 
-    // Match must be live
-    if (match.status !== "live") {
-        throw new Error("Match is not live");
-    }
+  if (checkInningsEnd(match)) {
+    throw new Error("Innings has already ended");
+  }
 
-    // Don't allow deliveries after innings completion
-    if (checkInningsEnd(match)) {
-        throw new Error("Innings has already ended");
-    }
+  const result = calculateDelivery(delivery);
 
-    const result = calculateDelivery(delivery);
+  // Never allow more than 10 wickets.
+  if (result.wicket && match.wickets >= 10) {
+    throw new Error("All wickets have already fallen");
+  }
 
-    // Get current over and ball position
-    const position = getBallPosition(match.legalBalls);
+  const position = getBallPosition(match.legalBalls);
 
-    // Calculate updated scoreboard
-    const updatedRuns = match.totalRuns + result.totalRuns;
+  const updatedRuns = match.totalRuns + result.totalRuns;
 
-    const updatedWickets =
-        match.wickets + (result.wicket ? 1 : 0);
+  const updatedWickets =
+    match.wickets + (result.wicket ? 1 : 0);
 
-    const updatedLegalBalls =
-        match.legalBalls + (result.legal ? 1 : 0);
+  const updatedLegalBalls =
+    match.legalBalls + (result.legal ? 1 : 0);
 
-    // Calculate updated run rate
-    const updatedRunRate = calculateRunRate(
-        updatedRuns,
-        updatedLegalBalls
-    );
+  const updatedRunRate = calculateRunRate(
+    updatedRuns,
+    updatedLegalBalls
+  );
 
-    // Check innings completion
-    const inningsComplete = checkInningsEnd({
-        ...match,
-        totalRuns: updatedRuns,
-        wickets: updatedWickets,
-        legalBalls: updatedLegalBalls
-    });
+  const inningsComplete = checkInningsEnd({
+    ...match,
+    totalRuns: updatedRuns,
+    wickets: updatedWickets,
+    legalBalls: updatedLegalBalls
+  });
 
-    // Create ball document data
-    const ballData = {
-        matchId: match._id,
-        seq: match.lastSeq + 1,
-        innings: match.innings,
-        over: position.over,
-        ball: position.ball,
-        batterName: delivery.batterName,
-        bowlerName: delivery.bowlerName,
-        ...result
-    };
+  const ballData = {
+    matchId: match._id,
+    seq: (match.lastSeq || 0) + 1,
+    innings: match.innings,
+    over: position.over,
+    ball: position.ball,
+    batterName: delivery.batterName,
+    bowlerName: delivery.bowlerName,
+    ...result
+  };
 
-    // Return updated state without mutating original match
-    const updatedMatch = {
-        totalRuns: updatedRuns,
-        wickets: updatedWickets,
-        legalBalls: updatedLegalBalls,
-        runRate: updatedRunRate,
-        lastSeq: ballData.seq
-    };
+  const updatedMatch = {
+    totalRuns: updatedRuns,
+    wickets: updatedWickets,
+    legalBalls: updatedLegalBalls,
+    runRate: updatedRunRate,
+    lastSeq: ballData.seq
+  };
 
-    return {
-        ballData,
-        updatedMatch,
-        inningsComplete
-    };
+  return {
+    ballData,
+    updatedMatch,
+    inningsComplete
+  };
 };

@@ -126,11 +126,12 @@ export const attachMatchSocket = (server) => {
     try {
       // Fetch missed deliveries from MongoDB
       const missedBalls = await Ball.find({
-        matchId,
-        seq: { $gt: since }
-      })
-        .sort({ seq: 1 })
-        .lean();
+  matchId,
+  cycleId: match.cycleId || 1,
+  seq: { $gt: since }
+})
+.sort({ seq: 1 })
+.lean();
 
       let lastSentSeq = since;
 
@@ -168,7 +169,16 @@ for (const message of client.pendingChats) {
 
 client.pendingChats = [];
 client.ready = true;
+client.pendingCommentaries.sort(
+  (a, b) => a.seq - b.seq
+);
 
+for (const commentary of client.pendingCommentaries) {
+  if (ws.readyState !== WebSocket.OPEN) return;
+  sendCommentary(client, commentary);
+}
+
+client.pendingCommentaries = [];
       console.log(`Fan connected to match: ${matchId}`);
     } catch (error) {
       console.error("WebSocket error:", error.message);

@@ -43,18 +43,22 @@ export const submitPrediction = async (req, res) => {
     }
 
     // Only allow prediction for the upcoming over
-    const currentOver = Math.floor(match.legalBalls / 6) + 1;
+    const upcomingOver =
+  match.legalBalls === 0
+    ? 1
+    : Math.floor(match.legalBalls / 6) + 2;
 
-    if (over !== currentOver) {
-      return res.status(400).json({
-        message: `You can only predict over ${currentOver}`
-      });
-    }
+if (over !== upcomingOver) {
+  return res.status(400).json({
+    message: `You can only predict over ${upcomingOver}`
+  });
+}
 
     // Check whether any delivery has already started this over.
     
     const existingBalls = await Ball.countDocuments({
       matchId,
+        cycleId: match.cycleId || 1,
       innings,
       over
     });

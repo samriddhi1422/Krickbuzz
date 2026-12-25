@@ -2,6 +2,14 @@
 import Ball from "../models/ball.js";
 import { generateCommentary } from "./commentaryService.js";
 import { broadcastCommentary } from "../socket/matchSocket.js";
+
+import {
+  getCooldownRemaining,
+  isGroqRateLimit,
+  registerGroqRateLimit,
+  waitForGroqCooldown
+} from "./groqRateLimit.js";
+
 const commentaryQueue = [];
 
 let isProcessing = false;
@@ -12,7 +20,6 @@ const MAX_RETRIES = 2;
 
 const sleep = (ms) =>
   new Promise((resolve) => setTimeout(resolve, ms));
-
 
 const saveCommentary = async (ballData) => {
   let attempts = 0;
@@ -53,24 +60,25 @@ const saveCommentary = async (ballData) => {
       return;
 
     } catch (error) {
+      if (isGroqRateLimit(error)) {
+        registerGroqRateLimit(error);
+
+        // Do not retry the same ball immediately.
+        // Keep it at the front of the queue for after cooldown.
+        commentaryQueue.unshift(ballData);
+
+        return;
+      }
+
       attempts++;
 
-      const isRateLimit =
-        error.status === 429 ||
-        error.message?.includes("rate_limit_exceeded");
-
-      if (isRateLimit && attempts <= MAX_RETRIES) {
-        const match = error.message.match(/try again in (\d+(?:\.\d+)?)s/i);
-
-        const retryDelay = match
-          ? Math.ceil(Number(match[1]) * 1000) + 1000
-          : REQUEST_INTERVAL;
-
-        console.log(
-          `Groq rate limit reached. Retrying in ${retryDelay / 1000}s`
+      if (attempts <= MAX_RETRIES) {
+        console.error(
+          `Commentary attempt ${attempts} failed:`,
+          error.message
         );
 
-        await sleep(retryDelay);
+        await sleep(REQUEST_INTERVAL);
         continue;
       }
 
@@ -84,7 +92,6 @@ const saveCommentary = async (ballData) => {
   }
 };
 
-
 const processQueue = async () => {
   if (isProcessing) return;
 
@@ -92,6 +99,17 @@ const processQueue = async () => {
 
   try {
     while (commentaryQueue.length > 0) {
+      // Both AI features respect the same cooldown.
+      const cooldown = getCooldownRemaining();
+
+      if (cooldown > 0) {
+        console.log(
+          `Commentary waiting for shared Groq cooldown: ${Math.ceil(cooldown / 1000)} seconds.`
+        );
+
+        await waitForGroqCooldown();
+      }
+
       const elapsed = Date.now() - lastRequestTime;
       const remaining = REQUEST_INTERVAL - elapsed;
 
@@ -105,10 +123,10 @@ const processQueue = async () => {
 
       await saveCommentary(ballData);
     }
+
   } finally {
     isProcessing = false;
 
-    // Handle items added as the worker was finishing.
     if (commentaryQueue.length > 0) {
       processQueue();
     }

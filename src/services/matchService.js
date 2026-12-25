@@ -21,7 +21,7 @@ const processDelivery = async (matchId, delivery) => {
       }
 
       const result = applyDelivery(match.toObject(), delivery);
-
+      result.ballData.cycleId = match.cycleId || 1;
       const updatedMatch = { ...result.updatedMatch };
 
       let inningsTransitioned = false;
@@ -115,7 +115,7 @@ const processDelivery = async (matchId, delivery) => {
 
       processedResult = {
         ...result,
-        updatedMatch: result.updatedMatch,
+        updatedMatch: updatedMatch,
         inningsTransitioned,
         matchComplete
       };

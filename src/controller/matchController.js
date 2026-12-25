@@ -3,6 +3,11 @@ import Match from "../models/Match.js";
 import Ball from "../models/Ball.js";
 import { randomUUID } from "crypto";
 import { startSimulator } from "../services/simuator.js";
+import {
+  getCooldownRemaining,
+  isGroqRateLimit,
+  registerGroqRateLimit
+} from "../services/groqRateLimit.js";
 // GET all matches
 export const getMatches = async (req, res) => {
   try {
@@ -185,9 +190,12 @@ export const askMatch = async (req, res) => {
     }
 
     // Fetch stored deliveries
-    const balls = await Ball.find({ matchId: id })
-      .sort({ seq: 1 })
-      .lean();
+   const balls = await Ball.find({
+  matchId: id,
+  cycleId: match.cycleId || 1
+})
+  .sort({ seq: 1 })
+  .lean();
 
     // Calculate statistics from actual ball records
     const inningsStats = {};
@@ -231,9 +239,9 @@ export const askMatch = async (req, res) => {
 
       batter.runs += ball.runs;
 
-      if (ball.legal) {
-        batter.ballsFaced++;
-      }
+      if (ball.extraType !== "wide") {
+  batter.ballsFaced++;
+}
 
       if (ball.runs === 4) batter.fours++;
       if (ball.runs === 6) batter.sixes++;
@@ -276,6 +284,14 @@ export const askMatch = async (req, res) => {
       batterStats,
       recentBalls
     };
+    const cooldown = getCooldownRemaining();
+
+if (cooldown > 0) {
+  return res.status(429).json({
+    message: "AI assistant is temporarily resting because the Groq request limit was reached.",
+    retryAfterSeconds: Math.ceil(cooldown / 1000)
+  });
+}
 
     // Ask Groq using only stored match data
     const response = await groq.chat.completions.create({
@@ -328,9 +344,22 @@ ${question.trim()}
   } catch (error) {
     console.error("Ask Match error:", error.message);
 
-    return res.status(500).json({
-      message: "Failed to answer match question"
+  if (isGroqRateLimit(error)) {
+    const limit = registerGroqRateLimit(error);
+
+    return res.status(429).json({
+      message: limit.isDailyLimit
+        ? "AI daily request limit reached. Please try again after the quota resets."
+        : "AI request limit reached. Please try again shortly.",
+      retryAfterSeconds: Math.ceil(
+        limit.retryAfterMs / 1000
+      )
     });
+  }
+
+  return res.status(500).json({
+    message: "Failed to answer match question"
+  });
   }
 };
 import { getMatchScorecard } from "../services/scorecardService.js";

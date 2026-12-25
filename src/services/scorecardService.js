@@ -200,9 +200,12 @@ export const getMatchScorecard = async (matchId) => {
     throw new Error("Match not found");
   }
 
-  const balls = await Ball.find({ matchId })
-    .sort({ seq: 1 })
-    .lean();
+ const balls = await Ball.find({
+  matchId,
+  cycleId: match.cycleId || 1
+})
+  .sort({ seq: 1 })
+  .lean();
 
   const firstInningsBalls = balls.filter(
     (ball) => ball.innings === 1
@@ -220,7 +223,12 @@ export const getMatchScorecard = async (matchId) => {
       status: match.status,
       winner: match.winner,
       result: match.result,
-      target: match.target
+      target: match.target,
+      innings: match.innings,
+legalBalls: match.legalBalls,
+totalRuns: match.totalRuns,
+wickets: match.wickets,
+runRate: match.runRate,
     },
 
     innings1: {

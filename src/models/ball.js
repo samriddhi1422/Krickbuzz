@@ -8,7 +8,11 @@ const ballSchema = new mongoose.Schema(
             ref: "Match",
             required: true
         },
-
+        cycleId: {
+  type: Number,
+  required: true,
+  default: 1
+},
         seq: {
             type: Number,
             required: true,

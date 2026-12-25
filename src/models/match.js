@@ -92,7 +92,10 @@ const matchSchema = new mongoose.Schema(
   type: String,
   default: null
 },
-
+cycleId: {
+  type: Number,
+  default: 1
+},
 result: {
   type: String,
   default: null

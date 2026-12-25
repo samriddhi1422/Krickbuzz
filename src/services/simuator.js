@@ -30,12 +30,13 @@ const createPlayerState = (match) => {
 const restorePlayerState = async (match) => {
   const state = createPlayerState(match);
 
-  const balls = await Ball.find({
-    matchId: match._id,
-    innings: match.innings
-  })
-    .sort({ seq: 1 })
-    .lean();
+ const balls = await Ball.find({
+  matchId: match._id,
+  cycleId: match.cycleId || 1,
+  innings: match.innings
+})
+  .sort({ seq: 1 })
+  .lean();
 
   let legalBalls = 0;
 
@@ -240,12 +241,46 @@ export const startSimulator = async (matchId) => {
         console.log(`[${id}] Second innings started!`);
       }
 
-      if (result.matchComplete) {
-        stopSimulator(id);
+    
+if (result.matchComplete) {
+  console.log(`[${id}] Match completed!`);
 
-        console.log(`[${id}] Match completed!`);
-        return;
-      }
+  if (id === "demo") {
+    const freshMatch = await Match.findByIdAndUpdate(
+      id,
+      {
+        $set: {
+          status: "live",
+          innings: 1,
+          totalRuns: 0,
+          wickets: 0,
+          legalBalls: 0,
+          runRate: 0,
+          target: null,
+          result: null,
+          winner: null,
+          firstInningsRuns: null,
+          firstInningsWickets: null,
+          firstInningsLegalBalls: null
+        },
+        $inc: {
+          cycleId: 1
+        }
+      },
+      { new: true }
+    );
+
+    state = createPlayerState(freshMatch);
+
+    console.log(
+      `[demo] New cycle ${freshMatch.cycleId} started`
+    );
+  } else {
+    stopSimulator(id);
+    return;
+  }
+}
+
 
     } catch (error) {
       console.error(`Simulator error for ${id}:`, error.message);
