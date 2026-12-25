@@ -1,6 +1,6 @@
 import groq from "../config/groq.js";
-import Match from "../models/Match.js";
-import Ball from "../models/Ball.js";
+import Match from "../models/match.js";
+import Ball from "../models/ball.js";
 import { randomUUID } from "crypto";
 import { startSimulator } from "../services/simuator.js";
 import {
