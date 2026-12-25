@@ -11,6 +11,8 @@ import { createServer } from "http";
 import { attachMatchSocket } from "./socket/matchSocket.js";
 import matchRoutes from "./routes/matchRoutes.js";
 import Match from "./models/match.js";
+import predictionRoutes from "./routes/predictionRoutes.js"
+import chatRoutes from "./routes/chatRoutes.js"
 dotenv.config()
 const app = express()
 
@@ -24,6 +26,8 @@ app.get("/api/health", (req, res) => {
 });
 app.use('/api/auth' ,authRoutes);
 app.use('/api/matches' , matchRoutes);
+app.use('/api/prediction' , predictionRoutes);
+app.use("/api/chat", chatRoutes);
 app.get("/api/test-protected", protect, (req, res) => {
     res.json({
         message: "Protected route working!",
@@ -49,13 +53,15 @@ const startServer = async () => {
 
     console.log(`Server running on port ${PORT}`);
 
-   const demoMatch = await Match.findById("demo");
 
-if (demoMatch?.status === "live") {
-  await startSimulator("demo");
-} else {
-  console.log("Demo match is completed. Simulator not started.");
+// Restart simulators for ALL live matches
+const liveMatches = await Match.find({ status: "live" });
+
+for (const match of liveMatches) {
+  await startSimulator(match._id);
 }
+
+console.log(`Resumed ${liveMatches.length} live match(es).`);
 
   } catch (error) {
     console.error("Server startup failed:", error.message);

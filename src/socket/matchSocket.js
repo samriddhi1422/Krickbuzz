@@ -2,7 +2,7 @@
 import { WebSocketServer, WebSocket } from "ws";
 import Ball from "../models/ball.js";
 import Match from "../models/Match.js";
-
+import ChatMessage from "../models/chatmessage.js";
 const matchClients = new Map();
 
 const sendBall = (client, ball) => {
@@ -13,7 +13,14 @@ const sendBall = (client, ball) => {
     type: "ball"
   }));
 };
+const sendChat = (client, message) => {
+  if (client.ws.readyState !== WebSocket.OPEN) return;
 
+  client.ws.send(JSON.stringify({
+    type: "chat",
+    message
+  }));
+};
 // Broadcast one saved delivery to all fans watching that match
 export const broadcastBall = (matchId, ballData) => {
   const clients = matchClients.get(matchId);
@@ -28,7 +35,19 @@ export const broadcastBall = (matchId, ballData) => {
     }
   }
 };
+export const broadcastChat = (matchId, messageData) => {
+  const clients = matchClients.get(matchId);
 
+  if (!clients) return;
+
+  for (const client of clients) {
+    if (!client.ready) {
+      client.pendingChats.push(messageData);
+    } else {
+      sendChat(client, messageData);
+    }
+  }
+};
 export const attachMatchSocket = (server) => {
   const wss = new WebSocketServer({
     server,
@@ -58,11 +77,12 @@ export const attachMatchSocket = (server) => {
       return;
     }
 
-    const client = {
-      ws,
-      ready: false,
-      pending: []
-    };
+   const client = {
+  ws,
+  ready: false,
+  pending: [],
+  pendingChats: []
+};
 
     if (!matchClients.has(matchId)) {
       matchClients.set(matchId, new Set());
@@ -113,7 +133,17 @@ export const attachMatchSocket = (server) => {
       }
 
       client.pending = [];
-      client.ready = true;
+client.pendingChats.sort(
+  (a, b) => new Date(a.createdAt) - new Date(b.createdAt)
+);
+
+for (const message of client.pendingChats) {
+  if (ws.readyState !== WebSocket.OPEN) return;
+  sendChat(client, message);
+}
+
+client.pendingChats = [];
+client.ready = true;
 
       console.log(`Fan connected to match: ${matchId}`);
     } catch (error) {

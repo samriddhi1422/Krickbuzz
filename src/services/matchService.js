@@ -4,7 +4,8 @@ import Match from "../models/match.js";
 import Ball from "../models/ball.js";
 import { applyDelivery } from "../utils/cricketEngine.js";
 import { broadcastBall } from "../socket/matchSocket.js";
-
+import { scoreOverPredictions } from "./predictionService.js";
+import { generateAndSaveCommentary } from "./commentaryWorker.js";
 const processDelivery = async (matchId, delivery) => {
   const session = await mongoose.startSession();
 
@@ -52,7 +53,15 @@ const processDelivery = async (matchId, delivery) => {
       processedResult = result;
     });
      broadcastBall(matchId, processedResult.ballData);
-
+     // Generate commentary 
+     generateAndSaveCommentary(processedResult.ballData);
+       if (processedResult.ballData.ball === 6 && processedResult.ballData.legal) {
+  await scoreOverPredictions(
+    matchId,
+    processedResult.ballData.innings,
+    processedResult.ballData.over
+  );
+}
     return processedResult;
 
   } finally {

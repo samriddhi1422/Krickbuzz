@@ -1,18 +1,41 @@
 
 import processDelivery from "./matchService.js";
-import Match from "../models/Match.js";
+import Match from "../models/match.js";
+import { getSquad } from "../utils/playerSquad.js";
 
-// Each match gets its own simulator
 const activeSimulators = new Map();
 
-const generateDelivery = () => {
+const createPlayerState = (match) => {
+  const battingTeam = match.innings === 1
+    ? match.teamA
+    : match.teamB;
+
+  const bowlingTeam = match.innings === 1
+    ? match.teamB
+    : match.teamA;
+
+  return {
+    batters: getSquad(battingTeam),
+    bowlers: getSquad(bowlingTeam),
+
+    strikerIndex: 0,
+    nonStrikerIndex: 1,
+    nextBatterIndex: 2,
+
+    bowlerIndex: 0
+  };
+};
+
+const generateDelivery = (state) => {
+  const striker = state.batters[state.strikerIndex];
+  const bowler = state.bowlers[state.bowlerIndex];
+
   const random = Math.random();
 
-  // 10% chance of a wide
   if (random < 0.10) {
     return {
-      batterName: "Virat Kohli",
-      bowlerName: "Pat Cummins",
+      batterName: striker,
+      bowlerName: bowler,
       runs: 0,
       extras: 1,
       extraType: "wide",
@@ -21,11 +44,10 @@ const generateDelivery = () => {
     };
   }
 
-  // 8% chance of a wicket
   if (random < 0.18) {
     return {
-      batterName: "Virat Kohli",
-      bowlerName: "Pat Cummins",
+      batterName: striker,
+      bowlerName: bowler,
       runs: 0,
       extras: 0,
       extraType: "none",
@@ -41,8 +63,8 @@ const generateDelivery = () => {
   ];
 
   return {
-    batterName: "Virat Kohli",
-    bowlerName: "Pat Cummins",
+    batterName: striker,
+    bowlerName: bowler,
     runs,
     extras: 0,
     extraType: "none",
@@ -51,7 +73,35 @@ const generateDelivery = () => {
   };
 };
 
-// Start a particular match simulator
+const rotateStrike = (state) => {
+  const temp = state.strikerIndex;
+  state.strikerIndex = state.nonStrikerIndex;
+  state.nonStrikerIndex = temp;
+};
+
+const updatePlayerState = (state, ball, match) => {
+  // Replace dismissed batter
+  if (ball.wicket) {
+    if (state.nextBatterIndex < state.batters.length) {
+      state.strikerIndex = state.nextBatterIndex;
+      state.nextBatterIndex++;
+    }
+  } else if (ball.legal && ball.runs % 2 === 1) {
+    // Rotate strike after odd runs
+    rotateStrike(state);
+  }
+
+  // Change strike at the end of a completed over
+  if (ball.legal && match.legalBalls > 0 &&
+      match.legalBalls % 6 === 0) {
+    rotateStrike(state);
+
+    // Select a new bowler for the next over
+    state.bowlerIndex =
+      Math.floor(match.legalBalls / 6) % state.bowlers.length;
+  }
+};
+
 export const startSimulator = async (matchId) => {
   if (activeSimulators.has(matchId)) {
     console.log(`Simulator already running for ${matchId}`);
@@ -60,13 +110,10 @@ export const startSimulator = async (matchId) => {
 
   const match = await Match.findById(matchId);
 
-  if (!match) {
-    throw new Error("Match not found");
-  }
+  if (!match) throw new Error("Match not found");
+  if (match.status !== "live") throw new Error("Match is not live");
 
-  if (match.status !== "live") {
-    throw new Error("Match is not live");
-  }
+  const state = createPlayerState(match);
 
   const simulator = {
     timer: null,
@@ -85,13 +132,26 @@ export const startSimulator = async (matchId) => {
 
       if (!currentMatch || currentMatch.status !== "live") {
         stopSimulator(matchId);
-        console.log(`Simulator stopped for ${matchId}`);
         return;
       }
 
-      const delivery = generateDelivery();
+      const delivery = generateDelivery(state);
 
       const result = await processDelivery(matchId, delivery);
+
+      if (!result) {
+        throw new Error("Delivery processing returned no result");
+      }
+
+      updatePlayerState(
+        state,
+        result.ballData,
+        result.updatedMatch
+      );
+
+      console.log(
+        `[${matchId}] ${result.ballData.batterName} vs ${result.ballData.bowlerName}`
+      );
 
       console.log(
         `[${matchId}] Ball ${result.ballData.seq}: ${result.ballData.totalRuns} runs`
@@ -108,16 +168,12 @@ export const startSimulator = async (matchId) => {
         );
 
         stopSimulator(matchId);
-
         console.log(`Match completed: ${matchId}`);
         return;
       }
 
     } catch (error) {
-      console.error(
-        `Simulator error for ${matchId}:`,
-        error.message
-      );
+      console.error(`Simulator error for ${matchId}:`, error.message);
     }
 
     if (simulator.running) {
@@ -125,18 +181,13 @@ export const startSimulator = async (matchId) => {
     }
   };
 
-  // Generate the first delivery immediately
   runNextBall();
 };
 
-// Stop only the requested match simulator
 export const stopSimulator = (matchId) => {
   const simulator = activeSimulators.get(matchId);
 
-  if (!simulator) {
-    console.log(`No active simulator for ${matchId}`);
-    return;
-  }
+  if (!simulator) return;
 
   simulator.running = false;
 
