@@ -6,6 +6,7 @@ import { applyDelivery } from "../utils/cricketEngine.js";
 import { broadcastBall } from "../socket/matchSocket.js";
 import { scoreOverPredictions } from "./predictionService.js";
 import { generateAndSaveCommentary } from "./commentaryWorker.js";
+
 const processDelivery = async (matchId, delivery) => {
   const session = await mongoose.startSession();
 
@@ -13,26 +14,87 @@ const processDelivery = async (matchId, delivery) => {
 
   try {
     await session.withTransaction(async () => {
-
-      // 1. Fetch the match
       const match = await Match.findById(matchId).session(session);
 
       if (!match) {
         throw new Error("Match not found");
       }
 
-      // 2. Calculate delivery using cricket engine
       const result = applyDelivery(match.toObject(), delivery);
 
-      // 3. Update scoreboard in MongoDB
-      const updated = await Match.updateOne(
+      const updatedMatch = { ...result.updatedMatch };
+
+      let inningsTransitioned = false;
+      let matchComplete = false;
+
+      // First innings ends
+      if (result.inningsComplete && match.innings === 1) {
+        updatedMatch.firstInningsRuns = result.updatedMatch.totalRuns;
+        updatedMatch.firstInningsWickets = result.updatedMatch.wickets;
+        updatedMatch.firstInningsLegalBalls = result.updatedMatch.legalBalls;
+
+        updatedMatch.target = result.updatedMatch.totalRuns + 1;
+
+        // Start second innings
+        updatedMatch.innings = 2;
+        updatedMatch.totalRuns = 0;
+        updatedMatch.wickets = 0;
+        updatedMatch.legalBalls = 0;
+        updatedMatch.runRate = 0;
+
+        inningsTransitioned = true;
+      }
+
+      // Second innings ends
+      if (match.innings === 2) {
+        const firstInningsRuns = match.firstInningsRuns;
+        const secondInningsRuns = result.updatedMatch.totalRuns;
+
+        const targetReached =
+          secondInningsRuns >= match.target;
+
+        if (targetReached && result.updatedMatch.wickets < 10) {
+          updatedMatch.status = "completed";
+          updatedMatch.winner = match.teamB;
+
+          const wicketsRemaining =
+            10 - result.updatedMatch.wickets;
+
+          updatedMatch.result =
+            `${match.teamB} won by ${wicketsRemaining} wickets`;
+
+          matchComplete = true;
+        } else if (result.inningsComplete) {
+          updatedMatch.status = "completed";
+
+          if (secondInningsRuns > firstInningsRuns) {
+            updatedMatch.winner = match.teamB;
+            updatedMatch.result = `${match.teamB} won the match`;
+          } else if (secondInningsRuns < firstInningsRuns) {
+            updatedMatch.winner = match.teamA;
+
+            const runsDifference =
+              firstInningsRuns - secondInningsRuns;
+
+            updatedMatch.result =
+              `${match.teamA} won by ${runsDifference} runs`;
+          } else {
+            updatedMatch.winner = null;
+            updatedMatch.result = "Match tied";
+          }
+
+          matchComplete = true;
+        }
+      }
+
+      const update = await Match.updateOne(
         {
           _id: matchId,
           lastSeq: match.lastSeq,
           status: "live"
         },
         {
-          $set: result.updatedMatch
+          $set: updatedMatch
         },
         {
           session,
@@ -40,28 +102,43 @@ const processDelivery = async (matchId, delivery) => {
         }
       );
 
-      if (updated.matchedCount !== 1) {
-        throw new Error("Match changed during delivery processing. Retry.");
+      if (update.matchedCount !== 1) {
+        throw new Error(
+          "Match changed during delivery processing. Retry."
+        );
       }
 
-      // 4. Save delivery in Ball collection
       await Ball.create(
         [result.ballData],
         { session }
       );
 
-      processedResult = result;
+      processedResult = {
+        ...result,
+        updatedMatch: result.updatedMatch,
+        inningsTransitioned,
+        matchComplete
+      };
     });
-     broadcastBall(matchId, processedResult.ballData);
-     // Generate commentary 
-     generateAndSaveCommentary(processedResult.ballData);
-       if (processedResult.ballData.ball === 6 && processedResult.ballData.legal) {
-  await scoreOverPredictions(
-    matchId,
-    processedResult.ballData.innings,
-    processedResult.ballData.over
-  );
-}
+
+    // Broadcast only after successful transaction
+    broadcastBall(matchId, processedResult.ballData);
+
+    // Generate AI commentary
+    generateAndSaveCommentary(processedResult.ballData);
+
+    // Score predictions after a completed over
+    if (
+      processedResult.ballData.ball === 6 &&
+      processedResult.ballData.legal
+    ) {
+      await scoreOverPredictions(
+        matchId,
+        processedResult.ballData.innings,
+        processedResult.ballData.over
+      );
+    }
+
     return processedResult;
 
   } finally {

@@ -333,3 +333,23 @@ ${question.trim()}
     });
   }
 };
+import { getMatchScorecard } from "../services/scorecardService.js";
+
+export const getScorecard = async (req, res) => {
+  try {
+    const scorecard = await getMatchScorecard(req.params.id);
+
+    return res.status(200).json({
+      success: true,
+      scorecard
+    });
+
+  } catch (error) {
+    return res.status(
+      error.message === "Match not found" ? 404 : 500
+    ).json({
+      success: false,
+      message: error.message
+    });
+  }
+};

@@ -2,78 +2,106 @@
 import mongoose from "mongoose";
 
 const matchSchema = new mongoose.Schema(
-    {
-        // We want our demo match ID to be exactly "demo"
-        _id: {
-            type: String,
-            required: true
-        },
-
-        teamA: {
-            type: String,
-            required: true
-        },
-
-        teamB: {
-            type: String,
-            required: true
-        },
-
-        status: {
-            type: String,
-            enum: ["upcoming", "live", "completed"],
-            default: "upcoming"
-        },
-
-        // Current innings
-        innings: {
-            type: Number,
-            enum: [1, 2],
-            default: 1
-        },
-
-        // Current innings scoreboard
-        totalRuns: {
-            type: Number,
-            default: 0,
-            min: 0
-        },
-
-        wickets: {
-            type: Number,
-            default: 0,
-            min: 0,
-            max: 10
-        },
-
-        // Number of legal deliveries in current innings
-        legalBalls: {
-            type: Number,
-            default: 0,
-            min: 0
-        },
-
-        runRate: {
-            type: Number,
-            default: 0,
-            min: 0
-        },
-
-        // Last globally generated ball sequence number
-        lastSeq: {
-            type: Number,
-            default: 0
-        },
-
-        // Demo match configuration
-        oversLimit: {
-            type: Number,
-            default: 20
-        }
+  {
+    _id: {
+      type: String,
+      required: true
     },
-    {
-        timestamps: true
-    }
+
+    teamA: {
+      type: String,
+      required: true
+    },
+
+    teamB: {
+      type: String,
+      required: true
+    },
+
+    status: {
+      type: String,
+      enum: ["upcoming", "live", "completed"],
+      default: "upcoming"
+    },
+
+    innings: {
+      type: Number,
+      enum: [1, 2],
+      default: 1
+    },
+
+    // Current innings scoreboard
+    totalRuns: {
+      type: Number,
+      default: 0,
+      min: 0
+    },
+
+    wickets: {
+      type: Number,
+      default: 0,
+      min: 0,
+      max: 10
+    },
+
+    legalBalls: {
+      type: Number,
+      default: 0,
+      min: 0
+    },
+
+    runRate: {
+      type: Number,
+      default: 0,
+      min: 0
+    },
+
+    // First innings final scoreboard
+    firstInningsRuns: {
+      type: Number,
+      default: null
+    },
+
+    firstInningsWickets: {
+      type: Number,
+      default: null
+    },
+
+    firstInningsLegalBalls: {
+      type: Number,
+      default: null
+    },
+
+    // Target for second innings
+    target: {
+      type: Number,
+      default: null
+    },
+
+    // Global ball sequence (never resets)
+    lastSeq: {
+      type: Number,
+      default: 0
+    },
+
+    oversLimit: {
+      type: Number,
+      default: 20
+    },
+    winner: {
+  type: String,
+  default: null
+},
+
+result: {
+  type: String,
+  default: null
+},
+  },
+  
+  {
+    timestamps: true
+  }
 );
 
 const Match =

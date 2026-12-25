@@ -1,7 +1,7 @@
 
 import Ball from "../models/ball.js";
 import { generateCommentary } from "./commentaryService.js";
-
+import { broadcastCommentary } from "../socket/matchSocket.js";
 const commentaryQueue = [];
 
 let isProcessing = false;
@@ -13,6 +13,7 @@ const MAX_RETRIES = 2;
 const sleep = (ms) =>
   new Promise((resolve) => setTimeout(resolve, ms));
 
+
 const saveCommentary = async (ballData) => {
   let attempts = 0;
 
@@ -20,7 +21,11 @@ const saveCommentary = async (ballData) => {
     try {
       const commentary = await generateCommentary(ballData);
 
-      await Ball.updateOne(
+      if (!commentary) {
+        throw new Error("Groq returned empty commentary");
+      }
+
+      const result = await Ball.updateOne(
         {
           matchId: ballData.matchId,
           seq: ballData.seq
@@ -29,6 +34,17 @@ const saveCommentary = async (ballData) => {
           $set: { commentary }
         }
       );
+
+      if (result.matchedCount === 0) {
+        throw new Error("Ball not found in database");
+      }
+
+      broadcastCommentary(ballData.matchId, {
+        matchId: ballData.matchId,
+        seq: ballData.seq,
+        innings: ballData.innings,
+        commentary
+      });
 
       console.log(
         `Commentary saved for ${ballData.matchId}, ball ${ballData.seq}: ${commentary}`
@@ -45,6 +61,7 @@ const saveCommentary = async (ballData) => {
 
       if (isRateLimit && attempts <= MAX_RETRIES) {
         const match = error.message.match(/try again in (\d+(?:\.\d+)?)s/i);
+
         const retryDelay = match
           ? Math.ceil(Number(match[1]) * 1000) + 1000
           : REQUEST_INTERVAL;
@@ -66,6 +83,7 @@ const saveCommentary = async (ballData) => {
     }
   }
 };
+
 
 const processQueue = async () => {
   if (isProcessing) return;

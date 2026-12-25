@@ -21,6 +21,28 @@ const sendChat = (client, message) => {
     message
   }));
 };
+const sendCommentary = (client, data) => {
+  if (client.ws.readyState !== WebSocket.OPEN) return;
+
+  client.ws.send(JSON.stringify({
+    type: "commentary",
+    ...data
+  }));
+};
+
+export const broadcastCommentary = (matchId, commentaryData) => {
+  const clients = matchClients.get(matchId);
+
+  if (!clients) return;
+
+  for (const client of clients) {
+    if (!client.ready) {
+      client.pendingCommentaries.push(commentaryData);
+    } else {
+      sendCommentary(client, commentaryData);
+    }
+  }
+};
 // Broadcast one saved delivery to all fans watching that match
 export const broadcastBall = (matchId, ballData) => {
   const clients = matchClients.get(matchId);
@@ -81,8 +103,10 @@ export const attachMatchSocket = (server) => {
   ws,
   ready: false,
   pending: [],
-  pendingChats: []
+  pendingChats: [],
+  pendingCommentaries: []
 };
+
 
     if (!matchClients.has(matchId)) {
       matchClients.set(matchId, new Set());
