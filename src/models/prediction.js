@@ -8,7 +8,11 @@ const predictionSchema = new mongoose.Schema(
       ref: "User",
       required: true
     },
-
+  cycleId: {
+  type: Number,
+  default: 1,
+  index: true
+},
     matchId: {
       type: String,
       ref: "Match",
