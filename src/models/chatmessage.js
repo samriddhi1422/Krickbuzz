@@ -8,7 +8,11 @@ const chatMessageSchema = new mongoose.Schema(
       ref: "Match",
       required: true
     },
-
+  cycleId: {
+  type: Number,
+  default: 1,
+  index: true
+},
     userId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
