@@ -10,35 +10,18 @@ export const sendMessage = async (req, res) => {
     const matchId = req.params.id;
     const userId = req.user.id;
 
-    // Validate message
     if (!text || typeof text !== "string" || !text.trim()) {
       return res.status(400).json({
         message: "Message cannot be empty"
       });
     }
 
-let isAbusive;
-
-try {
-  isAbusive = await moderateMessage(text.trim());
-} catch (error) {
-  console.error("AI moderation failed:", error.message);
-
-  return res.status(503).json({
-    message: "Chat moderation is temporarily unavailable. Please try again."
-  });
-}
     if (text.trim().length > 300) {
       return res.status(400).json({
         message: "Message cannot exceed 300 characters"
       });
     }
-if (isAbusive) {
-  return res.status(422).json({
-    message: "Your message violates our community guidelines."
-  });
-}
-    // Check match
+
     const match = await Match.findById(matchId);
 
     if (!match) {
@@ -47,7 +30,12 @@ if (isAbusive) {
       });
     }
 
-    // Get user
+    if (match.status !== "live") {
+      return res.status(400).json({
+        message: "Chat is available only during a live match"
+      });
+    }
+
     const user = await User.findById(userId);
 
     if (!user) {
@@ -56,14 +44,33 @@ if (isAbusive) {
       });
     }
 
-    // Save message
+    let isAbusive;
+
+    try {
+      isAbusive = await moderateMessage(text.trim());
+    } catch (error) {
+      console.error("AI moderation failed:", error.message);
+      return res.status(503).json({
+        message: "Chat moderation is temporarily unavailable."
+      });
+    }
+
+    if (isAbusive) {
+      return res.status(422).json({
+        message: "Your message violates our community guidelines."
+      });
+    }
+
     const message = await ChatMessage.create({
       matchId,
+      cycleId: match.cycleId || 1,
       userId,
       userName: user.name,
       text: text.trim()
     });
-broadcastChat(matchId, message.toObject());
+
+    broadcastChat(matchId, message.toObject());
+
     return res.status(201).json({
       message: "Message sent successfully",
       chat: message
@@ -78,6 +85,7 @@ broadcastChat(matchId, message.toObject());
   }
 };
 
+
 export const getMessages = async (req, res) => {
   try {
     const { id: matchId } = req.params;
@@ -90,7 +98,10 @@ export const getMessages = async (req, res) => {
       });
     }
 
-    const messages = await ChatMessage.find({ matchId })
+    const messages = await ChatMessage.find({
+      matchId,
+      cycleId: match.cycleId || 1
+    })
       .sort({ createdAt: 1 })
       .limit(100)
       .lean();
@@ -107,3 +118,6 @@ export const getMessages = async (req, res) => {
     });
   }
 };
+
+
+
