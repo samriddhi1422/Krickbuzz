@@ -70,13 +70,14 @@ if (over !== upcomingOver) {
     }
 
     // Save prediction
-    const prediction = await Prediction.create({
-      userId,
-      matchId,
-      innings,
-      over,
-      bucket
-    });
+   const prediction = await Prediction.create({
+  userId,
+  matchId,
+  cycleId: match.cycleId || 1,
+  innings,
+  over,
+  bucket
+});
 
     return res.status(201).json({
       message: "Prediction submitted successfully",
@@ -98,21 +99,51 @@ if (over !== upcomingOver) {
   }
 };
 
+
 export const getLeaderboard = async (req, res) => {
   try {
     const { id: matchId } = req.params;
 
+    const match = await Match.findById(matchId).lean();
+
+    if (!match) {
+      return res.status(404).json({
+        message: "Match not found"
+      });
+    }
+
+    const cycleId = match.cycleId || 1;
+
+    // Include legacy predictions without cycleId in cycle 1.
+    const cycleFilter = cycleId === 1
+      ? {
+          $or: [
+            { cycleId: 1 },
+            { cycleId: { $exists: false } }
+          ]
+        }
+      : { cycleId };
+
     const leaderboard = await Prediction.aggregate([
       {
-        $match: { matchId }
+        $match: {
+          matchId,
+          ...cycleFilter
+        }
       },
       {
         $group: {
           _id: "$userId",
-          totalPoints: { $sum: "$points" },
+          totalPoints: {
+            $sum: "$points"
+          },
           predictionsCount: {
             $sum: {
-              $cond: [{ $eq: ["$status", "scored"] }, 1, 0]
+              $cond: [
+                { $eq: ["$status", "scored"] },
+                1,
+                0
+              ]
             }
           }
         }
@@ -145,19 +176,24 @@ export const getLeaderboard = async (req, res) => {
       }
     ]);
 
-    const rankedLeaderboard = leaderboard.map((player, index) => ({
-      rank: index + 1,
-      ...player
-    }));
+    const rankedLeaderboard = leaderboard.map(
+      (player, index) => ({
+        rank: index + 1,
+        ...player
+      })
+    );
 
     return res.status(200).json({
+      cycleId,
       leaderboard: rankedLeaderboard
     });
 
   } catch (error) {
     console.error("Leaderboard error:", error.message);
+
     return res.status(500).json({
       message: "Failed to fetch leaderboard"
     });
   }
 };
+
