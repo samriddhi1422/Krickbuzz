@@ -9,7 +9,7 @@ import {
 
 import api from "../services/api";
 
-export default function FanChat({ matchId }) {
+export default function FanChat({ matchId, cycleId  }) {
   const [messages, setMessages] = useState([]);
   const [text, setText] = useState("");
   const [loading, setLoading] = useState(true);
@@ -42,8 +42,12 @@ export default function FanChat({ matchId }) {
 
   const fetchMessages = async () => {
     try {
-      const response = await api.get(`/chat/${matchId}/chatHistory`);
-
+const response = await api.get(
+  `/chat/${matchId}/chatHistory`,
+  {
+    params: { cycleId }
+  }
+);
       const data = response.data.messages || response.data;
 
       if (active) {
@@ -55,17 +59,26 @@ export default function FanChat({ matchId }) {
       console.error("RESPONSE:", err.response?.data);
 
       if (active) {
-        setError("Unable to load chat messages.");
+        setError("no messages.");
       }
     } finally {
       if (active) setLoading(false);
     }
   };
 
-  const handleChatMessage = (event) => {
-    if (!active) return;
-    addMessage(event.detail);
-  };
+ const handleChatMessage = (event) => {
+  if (!active) return;
+
+  const message = event.detail;
+
+  if (
+    String(message.cycleId) !== String(cycleId)
+  ) {
+    return;
+  }
+
+  addMessage(message);
+};
 
   window.addEventListener("match-chat-message", handleChatMessage);
 
@@ -75,7 +88,7 @@ export default function FanChat({ matchId }) {
     active = false;
     window.removeEventListener("match-chat-message", handleChatMessage);
   };
-}, [matchId]);
+}, [matchId,cycleId]);
 
   // Automatically scroll to latest message
   useEffect(() => {

@@ -172,20 +172,48 @@ export default function Home() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    const fetchMatches = async () => {
-      try {
-        const response = await api.get("/matches");
-        setMatches(response.data.matches || response.data);
-      } catch (err) {
-        setError("Unable to load matches. Please check your connection.");
-      } finally {
-        setLoading(false);
-      }
-    };
+ useEffect(() => {
+  let active = true;
+  let isFirstLoad = true;
+  let requestInProgress = false;
 
-    fetchMatches();
-  }, []);
+  const fetchMatches = async () => {
+    if (requestInProgress) return;
+
+    requestInProgress = true;
+
+    try {
+      const response = await api.get("/matches");
+
+      if (active) {
+        setMatches(response.data.matches || response.data);
+        setError("");
+      }
+    } catch (err) {
+      console.error("Matches fetch error:", err);
+
+      if (active && isFirstLoad) {
+        setError("Unable to load matches. Please check your connection.");
+      }
+    } finally {
+      requestInProgress = false;
+
+      if (active && isFirstLoad) {
+        setLoading(false);
+        isFirstLoad = false;
+      }
+    }
+  };
+
+  fetchMatches();
+
+  const interval = setInterval(fetchMatches, 3000);
+
+  return () => {
+    active = false;
+    clearInterval(interval);
+  };
+}, []);
 
   const liveMatches = matches.filter((m) => m.status === "live");
   const upcomingMatches = matches.filter((m) => m.status === "upcoming");

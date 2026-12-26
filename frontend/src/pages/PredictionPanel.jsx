@@ -8,28 +8,35 @@ import {
   Crown,
   Medal,
 } from "lucide-react";
+
 import api from "../services/api";
 
 const buckets = ["0-5", "6-10", "11+"];
 
 export default function PredictionPanel({
   matchId,
+  cycleId,
   innings,
   legalBalls,
   status,
   refreshKey,
 }) {
   const [selected, setSelected] = useState("");
-const [submittedOver, setSubmittedOver] = useState(null);
+  const [submittedOver, setSubmittedOver] = useState(null);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [leaderboard, setLeaderboard] = useState([]);
 
-const currentOver =
-  legalBalls === 0
-    ? 1
-    : Math.floor(legalBalls / 6) + 2;
+  // Calculate upcoming over
+  const currentOver =
+    Number(legalBalls) === 0
+      ? 1
+      : Math.floor(Number(legalBalls || 0) / 6) + 2;
+
+  // Fetch leaderboard
   const fetchLeaderboard = async () => {
+    if (!matchId) return;
+
     try {
       const response = await api.get(
         `/prediction/${matchId}/leaderboard`
@@ -37,17 +44,44 @@ const currentOver =
 
       setLeaderboard(response.data.leaderboard || []);
     } catch (error) {
-      console.error("Leaderboard error:", error);
+      console.error(
+        "Leaderboard error:",
+        error.response?.data || error.message
+      );
     }
   };
 
+  // Reset state when a new cycle starts
   useEffect(() => {
-    fetchLeaderboard();
-  }, [matchId, refreshKey]);
+    setSelected("");
+    setSubmittedOver(null);
+    setMessage("");
+    setLeaderboard([]);
 
+    if (matchId) {
+      fetchLeaderboard();
+    }
+  }, [matchId, cycleId, refreshKey]);
+
+  // Submit prediction
   const submitPrediction = async () => {
     if (!selected) {
       setMessage("Please select a prediction first.");
+      return;
+    }
+
+    if (!matchId || innings == null) {
+      setMessage("Match details are still loading.");
+      return;
+    }
+
+    if (!localStorage.getItem("token")) {
+      setMessage("Please login to submit predictions.");
+      return;
+    }
+
+    if (status !== "live") {
+      setMessage("Predictions are available only during live matches.");
       return;
     }
 
@@ -55,6 +89,13 @@ const currentOver =
     setMessage("");
 
     try {
+      console.log("Submitting prediction:", {
+        matchId,
+        innings,
+        over: currentOver,
+        bucket: selected,
+      });
+
       const response = await api.post(
         `/prediction/${matchId}/predictions`,
         {
@@ -65,27 +106,50 @@ const currentOver =
       );
 
       setSubmittedOver(currentOver);
-      setMessage(response.data.message);
-      fetchLeaderboard();
+      setSelected("");
+
+      setMessage(
+        response.data.message ||
+        "Prediction submitted successfully!"
+      );
+
+      await fetchLeaderboard();
+
     } catch (error) {
+      console.error(
+        "PREDICTION ERROR:",
+        error.response?.data || error.message
+      );
+
       setMessage(
         error.response?.data?.message ||
         "Unable to submit prediction."
       );
+
     } finally {
       setLoading(false);
     }
   };
 
-const submitted = submittedOver === currentOver;
+  const submitted = submittedOver === currentOver;
 
-const predictionLocked =
-  status !== "live" || submitted;
+  const predictionLocked =
+    status !== "live" || submitted;
 
+  // Rank icons
   const getRankIcon = (rank) => {
-    if (rank === 1) return <Crown size={17} className="text-yellow-400" />;
-    if (rank === 2) return <Medal size={17} className="text-gray-300" />;
-    if (rank === 3) return <Medal size={17} className="text-orange-400" />;
+    if (rank === 1) {
+      return <Crown size={17} className="text-yellow-400" />;
+    }
+
+    if (rank === 2) {
+      return <Medal size={17} className="text-gray-300" />;
+    }
+
+    if (rank === 3) {
+      return <Medal size={17} className="text-orange-400" />;
+    }
+
     return null;
   };
 
@@ -95,7 +159,6 @@ const predictionLocked =
       {/* Prediction Panel */}
       <div className="min-w-0 rounded-2xl border border-white/10 bg-[#131d30] p-4 sm:p-6">
 
-        {/* Heading */}
         <div className="mb-5 flex items-center gap-3">
           <div className="shrink-0 rounded-xl bg-emerald-400/10 p-2.5 sm:p-3">
             <Target className="text-emerald-400" size={21} />
@@ -105,13 +168,13 @@ const predictionLocked =
             <h3 className="text-lg sm:text-xl font-bold">
               Over Predictions
             </h3>
+
             <p className="text-xs sm:text-sm text-gray-400">
               Predict runs in over {currentOver}
             </p>
           </div>
         </div>
 
-        {/* Instructions */}
         <p className="mb-4 text-xs sm:text-sm text-gray-400">
           How many runs will be scored in this over?
         </p>
@@ -121,7 +184,8 @@ const predictionLocked =
           {buckets.map((bucket) => (
             <button
               key={bucket}
-              disabled={predictionLocked}
+              type="button"
+              disabled={predictionLocked || loading}
               onClick={() => {
                 setSelected(bucket);
                 setMessage("");
@@ -139,8 +203,14 @@ const predictionLocked =
 
         {/* Submit Button */}
         <button
+          type="button"
           onClick={submitPrediction}
-          disabled={predictionLocked || loading || !selected}
+          disabled={
+            predictionLocked ||
+            loading ||
+            !selected ||
+            !localStorage.getItem("token")
+          }
           className="mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-400 px-4 py-3 text-sm font-bold text-black transition hover:bg-emerald-300 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40"
         >
           {loading ? (
@@ -183,8 +253,9 @@ const predictionLocked =
         {/* Lock Information */}
         <div className="mt-4 flex items-start justify-center gap-2 border-t border-white/10 pt-4">
           <Lock size={13} className="mt-0.5 shrink-0 text-gray-500" />
+
           <p className="text-center text-[10px] sm:text-xs leading-relaxed text-gray-500">
-              Predictions lock when the predicted over begins.
+            Predictions lock when the predicted over begins.
           </p>
         </div>
       </div>
@@ -192,7 +263,6 @@ const predictionLocked =
       {/* Leaderboard */}
       <div className="min-w-0 rounded-2xl border border-white/10 bg-[#131d30] p-4 sm:p-6">
 
-        {/* Heading */}
         <div className="mb-5 flex items-center gap-3">
           <div className="shrink-0 rounded-xl bg-yellow-400/10 p-2.5 sm:p-3">
             <Trophy className="text-yellow-400" size={21} />
@@ -202,6 +272,7 @@ const predictionLocked =
             <h3 className="text-lg sm:text-xl font-bold">
               Leaderboard
             </h3>
+
             <p className="text-xs sm:text-sm text-gray-400">
               Top match predictors
             </p>
@@ -211,7 +282,11 @@ const predictionLocked =
         {/* Leaderboard Content */}
         {leaderboard.length === 0 ? (
           <div className="py-8 text-center">
-            <Trophy size={28} className="mx-auto mb-3 text-gray-600" />
+            <Trophy
+              size={28}
+              className="mx-auto mb-3 text-gray-600"
+            />
+
             <p className="text-xs sm:text-sm text-gray-500">
               No predictions scored yet.
             </p>
@@ -241,6 +316,7 @@ const predictionLocked =
                   <p className="text-sm sm:text-base font-bold text-yellow-400">
                     {player.totalPoints} pts
                   </p>
+
                   <p className="text-[10px] sm:text-xs text-gray-500">
                     {player.predictionsCount} scored
                   </p>

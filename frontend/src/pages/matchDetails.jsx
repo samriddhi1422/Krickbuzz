@@ -93,135 +93,185 @@ export default function MatchDetails() {
   const [connected, setConnected] = useState(false);
   const [leaderboardRefresh, setLeaderboardRefresh] = useState(0);
 
-  const fetchScorecard = async () => {
-    try {
-      const response = await api.get(`/matches/${id}/scorecard`);
-      setScorecard(response.data.scorecard);
-      setError("");
-    } catch (err) {
-      console.error("Scorecard error:", err);
-      setError("Unable to load match details.");
-    } finally {
-      setLoading(false);
-    }
-  };
+
 
   useEffect(() => {
-    let isMounted = true;
-    let socket;
-    let scorecardRequestInProgress = false;
-let scorecardRefreshQueued = false;
+  let isMounted = true;
+  let socket;
+  let currentCycleId = null;
+  let scorecardRequestInProgress = false;
+  let scorecardRefreshQueued = false;
+
   const loadMatch = async () => {
-  if (scorecardRequestInProgress) {
-    scorecardRefreshQueued = true;
-    return;
+    if (scorecardRequestInProgress) {
+      scorecardRefreshQueued = true;
+      return;
+    }
+
+    scorecardRequestInProgress = true;
+
+    try {
+      const response = await api.get(`/matches/${id}/scorecard`);
+      const latestScorecard = response.data.scorecard;
+
+if (isMounted && latestScorecard) {
+  const newCycleId = latestScorecard.match?.cycleId ?? null;
+
+  // Detect a new demo cycle
+  if (
+    currentCycleId !== null &&
+    newCycleId !== null &&
+    String(currentCycleId) !== String(newCycleId)
+  ) {
+    console.log("NEW MATCH CYCLE:", newCycleId);
+
+    // Clear old commentary immediately
+    setBalls([]);
   }
 
-  scorecardRequestInProgress = true;
+  currentCycleId = newCycleId;
 
-  try {
-    const response = await api.get(`/matches/${id}/scorecard`);
-
-    if (isMounted) {
-      setScorecard(response.data.scorecard);
-      setError("");
-    }
-  } catch (err) {
-    console.error("Scorecard error:", err.response?.data || err.message);
-
-    if (isMounted) {
-      setError("Unable to load match details.");
-    }
-  } finally {
-    scorecardRequestInProgress = false;
-
-    if (scorecardRefreshQueued && isMounted) {
-      scorecardRefreshQueued = false;
-      loadMatch();
-    }
-
-    if (isMounted) {
-      setLoading(false);
-    }
-  }
-};
-    const loadBalls = async () => {
-      try {
-        const response = await api.get(`/matches/${id}/balls`);
-
-        if (isMounted) {
-          const history = response.data.balls || [];
-
-          // Display only current-cycle deliveries.
-          const currentCycle = history.filter(
-            (ball) =>
-              ball.cycleId ===
-              (scorecard?.match?.cycleId || ball.cycleId)
-          );
-
-          setBalls(
-            currentCycle
-              .sort((a, b) => b.seq - a.seq)
-              .slice(0, 20)
-          );
-        }
-      } catch (err) {
-        console.error("Commentary history error:", err);
-      }
-    };
-
-    loadMatch();
-    loadBalls();
-
-    socket = connectMatchSocket(id, 0, (data) => {
-      if (!isMounted) return;
-
-      if (data.type === "ball") {
-        setBalls((previous) => {
-          if (previous.some((ball) => ball.seq === data.seq)) {
-            return previous;
-          }
-         if (data.type === "chat") {
-  window.dispatchEvent(
-    new CustomEvent("match-chat-message", {
-      detail: data.message || data
-    })
-  );
+  setScorecard(latestScorecard);
+  setError("");
 }
-          return [data, ...previous].slice(0, 20);
-        });
+    } catch (err) {
+      console.error("Scorecard error:", err.response?.data || err.message);
 
-        setLeaderboardRefresh((previous) => previous + 1);
+      if (isMounted) {
+        setError("Unable to load match details.");
+      }
+    } finally {
+      scorecardRequestInProgress = false;
+
+      if (scorecardRefreshQueued && isMounted) {
+        scorecardRefreshQueued = false;
         loadMatch();
       }
 
-      if (data.type === "commentary") {
-        setBalls((previous) =>
-          previous.map((ball) =>
-            ball.seq === data.seq
-              ? { ...ball, commentary: data.commentary }
-              : ball
-          )
-        );
+      if (isMounted) {
+        setLoading(false);
       }
-      if (data.type === "chat") {
-  window.dispatchEvent(
-    new CustomEvent("match-chat-message", {
-      detail: data.message || data,
-    })
-  );
+    }
+  };
+
+  const loadBalls = async () => {
+    try {
+      const response = await api.get(`/matches/${id}/balls`);
+      if (!isMounted) return;
+
+      const history = response.data.balls || [];
+
+      // Only show deliveries belonging to the current cycle.
+      const currentCycle = history.filter((ball) => {
+        if (currentCycleId == null || ball.cycleId == null) {
+          return true;
+        }
+
+        return String(ball.cycleId) === String(currentCycleId);
+      });
+
+      const sortedBalls = [...currentCycle].sort(
+        (a, b) => b.seq - a.seq
+      );
+
+      setBalls(sortedBalls.slice(0, 20));
+    } catch (err) {
+      console.error("Commentary history error:", err);
+    }
+  };
+
+  const handleSocketMessage = (data) => {
+    if (!isMounted) return;
+
+    if (data.type === "ball") {
+      // If the cycle changes, refresh the scorecard first.
+      if (
+        currentCycleId != null &&
+        data.cycleId != null &&
+        String(data.cycleId) !== String(currentCycleId)
+      ) {
+        loadMatch();
+        return;
+      }
+
+      setBalls((previous) => {
+        const exists = previous.some(
+          (ball) =>
+            String(ball.seq) === String(data.seq) &&
+            String(ball.cycleId ?? currentCycleId) ===
+              String(data.cycleId ?? currentCycleId)
+        );
+
+        if (exists) return previous;
+
+        return [data, ...previous].slice(0, 20);
+      });
+      if (data.type === "ball") {
+  console.log("LATEST BALL:", {
+    seq: data.seq,
+    cycleId: data.cycleId,
+    innings: data.innings,
+    over: data.over,
+    ball: data.ball,
+    totalRuns: data.totalRuns
+  });
 }
+      setLeaderboardRefresh((previous) => previous + 1);
+      loadMatch();
+    }
+
+    if (data.type === "commentary") {
+      setBalls((previous) =>
+        previous.map((ball) =>
+          String(ball.seq) === String(data.seq) &&
+          String(ball.cycleId ?? currentCycleId) ===
+            String(data.cycleId ?? currentCycleId)
+            ? { ...ball, commentary: data.commentary }
+            : ball
+        )
+      );
+    }
+
+    if (data.type === "chat") {
+      window.dispatchEvent(
+        new CustomEvent("match-chat-message", {
+          detail: data.message || data,
+        })
+      );
+    }
+  };
+
+  const initializeMatch = async () => {
+    await loadMatch();
+
+    if (!isMounted) return;
+
+    await loadBalls();
+
+    if (!isMounted) return;
+
+    socket = connectMatchSocket(id, 0, handleSocketMessage);
+
+    socket.addEventListener("open", () => {
+      if (isMounted) setConnected(true);
     });
 
-    socket.addEventListener("open", () => setConnected(true));
-socket.addEventListener("close", () => setConnected(false));
-socket.addEventListener("error", () => setConnected(false));
+    socket.addEventListener("close", () => {
+      if (isMounted) setConnected(false);
+    });
 
-    return () => {
-      isMounted = false;
-      socket?.close();
-    };
-  }, [id]);
+    socket.addEventListener("error", () => {
+      if (isMounted) setConnected(false);
+    });
+  };
+
+  initializeMatch();
+
+  return () => {
+    isMounted = false;
+    socket?.close();
+  };
+}, [id]);
 
   if (loading) {
     return (
@@ -448,7 +498,7 @@ socket.addEventListener("error", () => setConnected(false));
 
                 return (
                   <article
-                    key={ball.seq}
+                    key={`${ball.cycleId ?? "current"}-${ball.seq}`}
                     className={`rounded-2xl border bg-[#131d30] p-3.5 transition sm:p-5 ${
                       ball.wicket
                         ? "border-red-500/20"
@@ -462,7 +512,7 @@ socket.addEventListener("error", () => setConnected(false));
                       <div className="flex items-center gap-2.5">
 
                         <span className="rounded-lg bg-white/5 px-2.5 py-2 text-xs font-bold text-emerald-400 sm:px-3 sm:text-sm">
-                          {ball.over}.{ball.ball}
+                          {ball.over - 1}.{ball.ball}
                         </span>
 
                         <span className="text-[10px] text-gray-500 sm:text-xs">
@@ -544,12 +594,16 @@ socket.addEventListener("error", () => setConnected(false));
             innings={match.innings}
             legalBalls={match.legalBalls}
             status={match.status}
+              cycleId={match?.cycleId}
+              refreshKey={leaderboardRefresh}
+
           />
         </section>
 
         {/* Fan Chat */}
         <section className="mt-7 sm:mt-9">
-          <FanChat matchId={id} />
+          <FanChat matchId={id}   cycleId={match?.cycleId}
+/>
         </section>
 
         {/* Ask Match */}
