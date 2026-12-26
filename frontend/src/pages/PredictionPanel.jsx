@@ -52,16 +52,22 @@ export default function PredictionPanel({
   };
 
   // Reset state when a new cycle starts
-  useEffect(() => {
-    setSelected("");
-    setSubmittedOver(null);
-    setMessage("");
-    setLeaderboard([]);
+useEffect(() => {
+  setSelected("");
+  setSubmittedOver(null);
+  setMessage("");
+  setLeaderboard([]);
 
-    if (matchId) {
-      fetchLeaderboard();
-    }
-  }, [matchId, cycleId, refreshKey]);
+  if (matchId) {
+    fetchLeaderboard();
+  }
+}, [matchId, cycleId]);
+
+useEffect(() => {
+  if (matchId) {
+    fetchLeaderboard();
+  }
+}, [refreshKey]);
 
   // Submit prediction
   const submitPrediction = async () => {
